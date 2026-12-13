@@ -1,0 +1,19 @@
+# CampusFlow dbt profile.
+# Inside Docker (Airflow) the WAREHOUSE_DB_* variables are provided by docker-compose
+# from .env. When dbt runs on the host, the legacy POSTGRES_* variables (or the
+# defaults below, i.e. localhost:5432) are used.
+campusflow_warehouse:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('WAREHOUSE_DB_HOST', env_var('POSTGRES_HOST', 'localhost')) }}"
+      user: "{{ env_var('WAREHOUSE_DB_USER', env_var('POSTGRES_USER', 'warehouse_user')) }}"
+      password: "{{ env_var('WAREHOUSE_DB_PASSWORD', env_var('POSTGRES_PASSWORD', 'warehouse_secret123')) }}"
+      port: "{{ env_var('WAREHOUSE_DB_PORT', env_var('POSTGRES_PORT', '5432')) | int }}"
+      dbname: "{{ env_var('WAREHOUSE_DB_NAME', env_var('POSTGRES_DB', 'warehouse_db')) }}"
+      schema: gold
+      threads: 4
+      keepalives_idle: 0
+      connect_timeout: 10
+      retries: 3

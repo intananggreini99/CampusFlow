@@ -1,0 +1,4 @@
+# Extra Python packages baked into the CampusFlow Airflow image (Dockerfile.airflow).
+# Keep this list small: everything else (boto3, requests, psycopg2, pydantic) already
+# ships with apache/airflow:3.4.0. dbt is installed separately in an isolated env.
+confluent-kafka>=2.4.0,<3.0.0

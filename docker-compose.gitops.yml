@@ -1,0 +1,34 @@
+# ==============================================================================
+# CampusFlow — OPTIONAL GitOps mode (Airflow GitDagBundle from Gitea)
+#
+# Default mode (docker-compose.yml only): Airflow reads DAGs from the mounted
+# "3. Orchestration & Monitoring/dags" folder -> works immediately after start.
+#
+# GitOps mode: Airflow pulls the DAG from the Gitea repository
+#   http://gitea:3000/campusflow/campusflow-pipeline.git  (branch main, every 10 s)
+# Required before enabling it:
+#   1. Push the project to that repository so that the path
+#      "3. Orchestration & Monitoring/dags/campusflow_canteen_e2e_dag.py" exists.
+#   2. Start with BOTH files:
+#        docker compose -f docker-compose.yml -f docker-compose.gitops.yml up -d
+#   (Back to default mode: run the normal START-CAMPUSFLOW.bat again.)
+# The CI job "verify-deployment" (.gitea/workflows) only passes in this mode.
+# ==============================================================================
+
+x-gitops-env: &gitops-env
+  AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST: '[{"name": "campusflow_repo", "classpath": "airflow.providers.git.bundles.git.GitDagBundle", "kwargs": {"git_conn_id": "conn_gitea_repo", "repo_url": "http://gitea:3000/campusflow/campusflow-pipeline.git", "tracking_ref": "main", "refresh_interval": 10, "subdir": "3. Orchestration & Monitoring/dags"}}]'
+  # The git connection conn_gitea_repo (with GITEA_ADMIN_USER / GITEA_ADMIN_PASSWORD from .env)
+  # is defined in docker-compose.yml (AIRFLOW_CONN_CONN_GITEA_REPO) for all Airflow containers.
+
+services:
+  airflow-api-server:
+    environment: *gitops-env
+  airflow-scheduler:
+    environment: *gitops-env
+  airflow-dag-processor:
+    environment: *gitops-env
+    depends_on:
+      gitea:
+        condition: service_healthy
+  airflow-triggerer:
+    environment: *gitops-env

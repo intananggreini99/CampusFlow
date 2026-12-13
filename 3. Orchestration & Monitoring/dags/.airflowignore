@@ -1,0 +1,3 @@
+# CampusFlow: only campusflow_canteen_e2e_dag.py contains DAGs.
+# Skip the dbt project (SQL/YAML/artefacts) to keep DAG parsing fast.
+dbt_campusflow

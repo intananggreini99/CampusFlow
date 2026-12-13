@@ -1,0 +1,4 @@
+# Build context of Dockerfile.airflow only needs the requirements file.
+*
+!requirements-airflow-image.txt
+!Dockerfile.airflow

@@ -1,0 +1,45 @@
+# ==============================================================================
+# CampusFlow — Custom Apache Airflow 3.4.0 Runtime Image (ADR-005 / Task 5.7)
+# Bundles the runtime dependencies used by campusflow_canteen_e2e_dag:
+#   * confluent-kafka  -> consume_streaming_events
+#   * dbt-core/postgres -> execute_dbt_models / run_data_quality_checks
+#
+# Built automatically by docker compose (service build section), tagged
+# campusflow-airflow:3.4.0. The stock apache/airflow image lacks both packages,
+# which made the DAG fail (ISS-08 / ISS-09 in the troubleshooting guide).
+# ==============================================================================
+ARG AIRFLOW_BASE_IMAGE=apache/airflow:3.4.0
+FROM ${AIRFLOW_BASE_IMAGE}
+
+USER root
+
+# System dependencies (git for GitDagBundle, curl for health checks)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        git \
+        curl \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+USER airflow
+
+# Python packages for DAG tasks. Airflow itself is pinned on the same command line so
+# pip can never up/downgrade it (official "extending the image" recommendation).
+COPY --chown=airflow:root requirements-airflow-image.txt /tmp/requirements-airflow-image.txt
+RUN pip install --no-cache-dir "apache-airflow==${AIRFLOW_VERSION}" -r /tmp/requirements-airflow-image.txt
+
+# dbt lives in its own isolated environment (its dependencies conflict with Airflow's).
+# Primary path: uv tool (shipped with the Airflow image); fallback: a plain venv.
+RUN uv tool install --no-cache --python "$(command -v python)" \
+        --with "dbt-postgres>=1.9,<2" "dbt-core>=1.9,<2" \
+    || ( python -m venv /home/airflow/dbt-venv \
+         && PIP_USER=false /home/airflow/dbt-venv/bin/pip install --no-cache-dir "dbt-core>=1.9,<2" "dbt-postgres>=1.9,<2" \
+         && mkdir -p /home/airflow/.local/bin \
+         && ln -sf /home/airflow/dbt-venv/bin/dbt /home/airflow/.local/bin/dbt )
+
+ENV PATH="/home/airflow/.local/bin:${PATH}" \
+    DBT_SEND_ANONYMOUS_USAGE_STATS=false
+
+# Fail the build early (instead of at DAG run time) if a dependency is missing.
+RUN python -c "import confluent_kafka, boto3, requests, pydantic; print('confluent-kafka', confluent_kafka.version()[0])" \
+    && dbt --version

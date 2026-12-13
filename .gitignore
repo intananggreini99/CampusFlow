@@ -1,0 +1,60 @@
+# ==============================================================================
+# CampusFlow — Root .gitignore
+# ==============================================================================
+
+# Environment files (CRITICAL SECURITY: Never commit secrets)
+.env
+.env.*
+*.env
+!.env.example
+
+# Antigravity task instructions & internal reports
+GravityTask/
+*.task.md
+Report-tmp.md
+
+# Instructor / Lecturer materials (bagian dosen)
+UAS-DATA-QUALITY/instructor-pack/
+UAS-DATA-QUALITY/INSTRUCTOR-RUNBOOK.md
+
+# Backups & Temp files
+backup/
+*.bak
+*.tmp
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+venv/
+.venv/
+env/
+
+# Airflow & Service Logs
+logs/
+*.log
+
+# Docker & Volume temp
+volumes/
+data/
+# ...but keep the CSV batch seed (used by the DAG and Layer-1 tests) and the
+# Spark data mount point (mounted read-only into the Spark containers).
+!1. Data Source & Ingestion/data/
+1. Data Source & Ingestion/data/*
+!1. Data Source & Ingestion/data/batch/
+1. Data Source & Ingestion/data/batch/*
+!1. Data Source & Ingestion/data/batch/canteen_transactions_seed.csv
+!2. Processing & Storage/data/
+2. Processing & Storage/data/*
+!2. Processing & Storage/data/.gitkeep
+
+# dbt build artefacts (dbt writes to /tmp inside Docker; these appear on host runs)
+**/dbt_campusflow/logs/
+**/dbt_campusflow/dbt_packages/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
