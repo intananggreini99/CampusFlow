@@ -15,12 +15,21 @@
    ```
    Pastikan `uas_locked_checksums.sha256` & Dataset A (`43b9293f...`) cocok `PASS`.
 5. **Pemeriksaan `dbt` Runtime:** Pastikan `dbt_runtime_status = READY` pada output preflight (bila `MISSING_DBT_RUNTIME`, jalankan recovery 1-baris `uv tool install --with dbt-postgres dbt-core --python 3.12` tanpa rebuild image).
-6. **Pemeriksaan `warehouse_exp_db`:** Pastikan `experiment_db_status = READY (warehouse_exp_db)` dan `warehouse_db` tetap baseline (`238` baris).
+6. **Pemeriksaan `warehouse_db` (`238` baris) & `warehouse_exp_db`:** Pastikan `experiment_db_status = READY (warehouse_exp_db)` dan `warehouse_db` berisi baseline resmi (`238` baris):
+   ```powershell
+   docker compose exec -T postgres psql -U warehouse_user -d warehouse_db -t -A -c "SELECT COUNT(*) FROM gold.fct_canteen_transactions;"
+   ```
+   *(Di versi ini baseline `init-warehouse-baseline.sql` dimuat otomatis oleh container `postgres-init` setiap `START-CAMPUSFLOW.bat`, baik pada volume baru maupun volume lama yang tabel warehouse-nya masih kosong. `VERIFY-HEALTH` menampilkan baris `Baseline warehouse_db`. Jika hasilnya bukan `238` (misalnya setelah DAG di-trigger manual) atau muncul `relation "gold.fct_canteen_transactions" does not exist` / `MISSING_WAREHOUSE_EXP_DB`, pulihkan tanpa menghapus volume, lalu ulangi perintah hitung di atas):*
+   ```powershell
+   .\RESTORE-WAREHOUSE-BASELINE.bat
+   ```
+   *(Perintah lama `Get-Content -Raw "init-warehouse-baseline.sql" | docker compose exec -T postgres psql -U postgres ...` tidak berlaku di versi ini: superuser PostgreSQL adalah `admin`, bukan `postgres`, dan tabel warehouse sudah dibuat oleh `postgres-init` sehingga skrip dump akan berhenti di `CREATE TABLE`.)*
 7. **Identifikasi Operator & Komputer (`M1..M4`):** Tetapkan slot `MemberId` (`M1..M4`) dan alias mesin non-sensitif (`-MachineId SIM-PC-01` atau otomatis `HOST-<hash>`). Verifikasi Dataset B identik terhadap SHA-256 ketua kelompok (`M1`).
 8. **Penanganan Kegagalan Preflight (Tanpa Rebuild Destruktif):**
    - Jika Python module kurang: verifikasi virtual environment aktif (`python -c "import pydantic, pytest, matplotlib"`).
    - Jika Docker mati: jalankan `docker compose up -d --no-build` (JANGAN `down -v`).
    - Jika `dbt` hilang: jalankan `docker compose exec -T airflow-scheduler uv tool install --with dbt-postgres dbt-core --python 3.12`.
+   - Jika `warehouse_db` (`gold.fct_canteen_transactions`) belum ada, jumlahnya bukan `238`, atau `warehouse_exp_db` belum tersedia di volume existing: jalankan restore non-destruktif `.\RESTORE-WAREHOUSE-BASELINE.bat` (hanya mengganti isi tabel warehouse di `warehouse_db`; JANGAN `down -v`).
    - Jika checksum Dataset A / matrix gagal: kembalikan file terkunci dari salinan asli rilis dosen.
    - Jika spesifikasi komputer tidak mampu menjalankan Docker Full-Stack lokal setelah diagnosis di atas: catat `READY_WITH_LIMITATION`, selesaikan **seluruh slice Validation-Boundary + C01/C03/C04** di komputer tersebut, dan eskalasikan slice Full-Stack / demo ke komputer rekan sekelompok `M1..M4` atau sesi asistensi atas izin dosen.
 

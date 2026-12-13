@@ -144,6 +144,8 @@ services:
       - ./platform-init/postgres/ensure-superuser.sh:/opt/campusflow/ensure-superuser.sh:ro
       # Runs only when the data volume is created (official image behaviour). Idempotent;
       # postgres-init below re-syncs every role/password from .env on EVERY start.
+      # init-warehouse-baseline.sql is deliberately NOT mounted here: postgres-init loads it
+      # (a failing init script would leave a half-initialised volume that is never retried).
       - ./init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     networks:
       database-network:
@@ -193,9 +195,16 @@ services:
       WAREHOUSE_DDL_FILE: /opt/campusflow/sql/init_warehouse_ddl.sql
       # Isolated UAS experiment warehouse (same owner/password as warehouse_db). Empty = skip.
       WAREHOUSE_EXP_DB_NAME: ${WAREHOUSE_EXP_DB_NAME:-warehouse_exp_db}
+      # Official warehouse_db baseline (238 fact rows) from init-warehouse-baseline.sql:
+      # auto = load only while the warehouse tables are empty, force = replace, off = skip.
+      # Loaded here (one transaction, never fatal) instead of /docker-entrypoint-initdb.d,
+      # so it also reaches volumes created earlier and can never break the first start.
+      WAREHOUSE_BASELINE_MODE: ${WAREHOUSE_BASELINE_MODE:-auto}
+      WAREHOUSE_BASELINE_FILE: /opt/campusflow/sql/init-warehouse-baseline.sql
     volumes:
       - ./platform-init/postgres/init-campusflow-db.sh:/opt/campusflow/init-campusflow-db.sh:ro
       - ./2. Processing & Storage/warehouse/init_warehouse_ddl.sql:/opt/campusflow/sql/init_warehouse_ddl.sql:ro
+      - ./init-warehouse-baseline.sql:/opt/campusflow/sql/init-warehouse-baseline.sql:ro
     networks:
       - database-network
     depends_on:

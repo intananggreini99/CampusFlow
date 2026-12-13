@@ -204,3 +204,56 @@ Sumber: `DPW-Pertemuan-14-main 1.zip` (perubahan pengguna di atas versi asli). P
 | 9 | Checksum terkunci UAS (`uas_locked_matrix.json`, `experiment_matrix.json`) | Cocok |
 
 Yang perlu dilakukan di Windows: salin Dataset A resmi ke `1. Data Source & Ingestion\data\batch\canteen_transactions_seed.csv`, jalankan `START-CAMPUSFLOW.bat`, lalu `powershell -ExecutionPolicy Bypass -File "UAS-DATA-QUALITY\scripts\uas-preflight.ps1" -CheckDocker`.
+
+---
+
+## 9. Revisi 2026-12-13: penggabungan rilis `DPW-Pertemuan-14-main 4.zip`
+
+Sumber: `DPW-Pertemuan-14-main 4.zip` (rilis dosen terbaru) digabung ke versi ini (`DPW-Pertemuan-14-main-merged 1.zip`). Semua perbedaan dibandingkan satu per satu (74 file). Isi baru dari rilis dosen hanya ada di enam file (tabel 9.1), dan semuanya diambil. 68 file lainnya berbeda karena perbaikan keandalan bagian 1–8 (versi rilis masih berisi kode sebelum perbaikan, termasuk `config/simple_auth_manager_passwords.json` yang sengaja dihapus di bagian 7.1), sehingga versi ini dipertahankan.
+
+### 9.1 Yang diambil dari rilis dosen
+
+| Isi baru | Hasil penggabungan |
+| :--- | :--- |
+| **Dataset A** `1. Data Source & Ingestion/data/batch/canteen_transactions_seed.csv` | Disalin **byte-identik**. SHA-256 `4c76492c…` cocok dengan `uas_locked_checksums.sha256`. Isinya 500 record, canonical `43b9293f…`, dan 25 core run, sama seperti probe `uas-preflight.ps1`. `.gitattributes`: `-text` supaya Git tidak pernah mengubah byte-nya. `canteen_transactions_default.csv` tetap ada sebagai cadangan. |
+| **Baseline** `init-warehouse-baseline.sql` (pg_dump `warehouse_db`: 238 baris fakta, 238 staging, 25 mahasiswa, 5 stall, 4 metode bayar, 1 tanggal, 5 agregat) | Disalin byte-identik ke root, **tetapi tidak di-mount ke `/docker-entrypoint-initdb.d`** seperti di rilis. Baseline dimuat oleh `postgres-init` (lihat 9.2). |
+| `docker-compose.yml`: mount baseline ke initdb | Diganti mount read-only ke `postgres-init` + variabel `WAREHOUSE_BASELINE_MODE` (default `auto`). |
+| `UAS-DATA-QUALITY/PHYSICAL-ONBOARDING-CHECKLIST.md` (cek `warehouse_db` = 238) dan `challenges/C02-PIPELINE-RECOVERY.md` (pemulihan baseline) | Diambil. Perintah pemulihan disesuaikan karena perintah rilis tidak berjalan di versi ini (lihat 9.3). |
+| `.gitignore` (pola berjangkar `/1. Data Source …`) | Diambil, ditambah pengecualian untuk `canteen_transactions_default.csv` dan `README.md` di `data/batch` yang sebelumnya ikut ter-ignore. |
+
+### 9.2 Mengapa baseline tidak dimuat lewat initdb
+
+| Cara rilis dosen | Masalah di versi ini | Cara di versi ini |
+| :--- | :--- | :--- |
+| Dump dijalankan di `/docker-entrypoint-initdb.d` saat volume pertama kali dibuat | 1) Volume yang sudah ada (laptop yang sudah menjalankan `START-CAMPUSFLOW.bat`) tidak pernah mendapat baseline. 2) Satu error di skrip initdb membuat inisialisasi berhenti di tengah, dan skrip tidak pernah diulang pada start berikutnya. 3) Dump memakai `CREATE TABLE` tanpa `IF NOT EXISTS`. | `postgres-init` (berjalan setiap start, idempoten) mengambil **hanya blok `COPY`** dari dump dan memuatnya ke tabel yang sudah dibuat DDL, dengan urutan aman untuk foreign key, dalam **satu transaksi**. Mode `auto` memuat hanya bila ketujuh tabel baseline di `warehouse_db` kosong, jadi data yang sudah ada tidak pernah ditimpa. Gagal = rollback + peringatan, platform tetap start. `warehouse_exp_db` tidak disentuh. |
+
+Untuk mengembalikan `warehouse_db` ke baseline (misalnya setelah DAG di-trigger manual), tersedia **`RESTORE-WAREHOUSE-BASELINE.bat`**. Skrip ini menampilkan jumlah baris sekarang, meminta konfirmasi `RESTORE`, lalu menjalankan `postgres-init` sekali dengan mode `force`: isi tabel warehouse di-`TRUNCATE` dan dimuat ulang dalam satu transaksi. Volume tidak dihapus. Mode `force` hanya berlaku bersama `WAREHOUSE_BASELINE_CONFIRM=RESTORE` yang dikirim skrip lewat `docker compose run -e`. Nilai `force` yang tertinggal di `.env` diperlakukan sebagai `auto`, sehingga tidak menghapus warehouse setiap start.
+
+`VERIFY-HEALTH.ps1` menambah baris informasi `Baseline warehouse_db` (PASS bila 238; INFO + saran restore bila berbeda). Baris ini tidak mengubah status READY dan tidak menambah jumlah 29 pemeriksaan.
+
+### 9.3 Yang sengaja tidak diambil
+
+| Isi rilis | Alasan |
+| :--- | :--- |
+| Perintah `Get-Content -Raw "init-warehouse-baseline.sql" \| docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1` | Di versi ini superuser PostgreSQL adalah `admin` (bagian 7.2), jadi role `postgres` tidak ada. Selain itu, tabel warehouse sudah dibuat `postgres-init`, sehingga dump berhenti di `CREATE TABLE`. Diganti dengan `RESTORE-WAREHOUSE-BASELINE.bat`. |
+| Kode lama di 68 file lain (kredensial `minioadmin`, `HTTPServer` single-thread, `airflow-init` yang menulis file password ke folder Windows, `campusflow_admin`, dll.) | Sudah diperbaiki di bagian 1–8; mengambil versi rilis akan memunculkan lagi masalah yang sudah diperbaiki. |
+
+### 9.4 Pengujian
+
+| # | Pengujian | Hasil |
+| :--- | :--- | :--- |
+| 1 | `tools/reliability-tests/test_warehouse_baseline.sh` di PostgreSQL 16 nyata, skrip dijalankan dengan `busybox sh`/awk (seperti image Alpine): volume baru → 238; isi **identik** dengan dump dosen yang dimuat apa adanya; jalankan ulang idempoten; data lain tidak ditimpa; `force` tanpa konfirmasi diabaikan; restore persis; sequence di depan kunci; mode `off`; file terpotong, baris rusak, dan file hilang → rollback, exit 0; file CRLF; volume gaya rilis dosen (dump via initdb) tetap lolos `postgres-init` | **16/16** |
+| 2 | Pipeline di atas baseline: model dbt + 57 tes (`dbt_lite.py`) di `warehouse_db` berisi baseline → tetap 238; muat eksperimen ke `warehouse_exp_db` + dbt → `warehouse_db` tetap 238; trigger produksi → 379 baris, start berikutnya tidak menimpa, `RESTORE` → 238, dbt lagi → 57/57 | Lulus |
+| 3 | `docker compose run --rm --no-deps --name … -e WAREHOUSE_BASELINE_MODE=force -e WAREHOUSE_BASELINE_CONFIRM=RESTORE postgres-init` (Docker 29 / Compose v5, image pengganti) di samping container `postgres-init` yang sudah ada | Tidak bentrok nama; container dihapus setelah selesai |
+| 4 | `docker compose config` (biasa dan + gitops) | Valid, 18 service |
+| 5 | Checksum terkunci UAS (3 file, termasuk Dataset A) dan probe Python `uas-preflight.ps1` (500 record, canonical `43b9293f…`, 25 core run) | Cocok / lulus |
+| 6 | DAG harness / Spark runner / `ensure-superuser` / validator DAG / lint PowerShell / lint `.bat` (CRLF, label, kurung) | 34/34 · 25/25 · 11/11 · PASS · OK · OK |
+| 7 | Unit test dibandingkan versi sebelum penggabungan | Layer 1: 7 tes CSV yang dulu gagal kini lulus karena Dataset A tersedia; sisa kegagalan sama persis (butuh Kafka hidup). `experiments/tests`: 21 lulus (sebelumnya 9); 3 sisa sama seperti bagian 8.4. Layer 3 identik (tes integrasi Airflow hidup). Layer 4: 46/46. Tidak ada kegagalan baru. |
+
+### 9.5 Memperbarui folder yang sudah berjalan di Windows
+
+1. `STOP-CAMPUSFLOW.bat` (data tetap aman). Jangan `RESET-CAMPUSFLOW.bat` atau `docker compose down -v`.
+2. Ekstrak zip ini ke folder project yang sama dan timpa file lama. File `.env` Anda tidak ada di zip, jadi tidak tertimpa. Tidak ada file yang perlu dihapus.
+3. `START-CAMPUSFLOW.bat`. `postgres-init` dijalankan ulang dengan konfigurasi baru; image tidak perlu diunduh ulang. Bila tabel warehouse masih kosong, baseline 238 baris langsung dimuat.
+4. Lihat baris `Baseline warehouse_db` di akhir verifikasi. Bila bukan 238 (misalnya karena DAG pernah di-trigger manual), jalankan `RESTORE-WAREHOUSE-BASELINE.bat`.
+5. `powershell -ExecutionPolicy Bypass -File "UAS-DATA-QUALITY\scripts\uas-preflight.ps1" -CheckDocker`.

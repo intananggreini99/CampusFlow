@@ -30,3 +30,6 @@ Dockerfile*   text eol=lf
 *.parquet  binary
 *.msgpack  binary
 *.gpickle  binary
+
+# UAS Dataset A is SHA-256 locked (4c76492c...): Git must never rewrite its bytes.
+canteen_transactions_seed.csv -text

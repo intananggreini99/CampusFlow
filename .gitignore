@@ -39,16 +39,19 @@ logs/
 # Docker & Volume temp
 volumes/
 data/
-# ...but keep the CSV batch seed (used by the DAG and Layer-1 tests) and the
-# Spark data mount point (mounted read-only into the Spark containers).
-!1. Data Source & Ingestion/data/
-1. Data Source & Ingestion/data/*
-!1. Data Source & Ingestion/data/batch/
-1. Data Source & Ingestion/data/batch/*
-!1. Data Source & Ingestion/data/batch/canteen_transactions_seed.csv
-!2. Processing & Storage/data/
-2. Processing & Storage/data/*
-!2. Processing & Storage/data/.gitkeep
+# ...but keep Dataset A (canteen_transactions_seed.csv, SHA-256 locked), the demo CSV
+# fallback and its README (all read by the DAG / Layer-1 tests), and the Spark data
+# mount point (mounted read-only into the Spark containers).
+!/1. Data Source & Ingestion/data/
+/1. Data Source & Ingestion/data/*
+!/1. Data Source & Ingestion/data/batch/
+/1. Data Source & Ingestion/data/batch/*
+!/1. Data Source & Ingestion/data/batch/canteen_transactions_seed.csv
+!/1. Data Source & Ingestion/data/batch/canteen_transactions_default.csv
+!/1. Data Source & Ingestion/data/batch/README.md
+!/2. Processing & Storage/data/
+/2. Processing & Storage/data/*
+!/2. Processing & Storage/data/.gitkeep
 
 # dbt build artefacts (dbt writes to /tmp inside Docker; these appear on host runs)
 **/dbt_campusflow/logs/

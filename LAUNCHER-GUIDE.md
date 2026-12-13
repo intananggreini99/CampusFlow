@@ -17,6 +17,7 @@ Seluruh platform berjalan dari **satu project Docker Compose** (`docker-compose.
 | `VERIFY-HEALTH.bat` / `VERIFY-HEALTH.ps1` | Memeriksa 29 titik: container, job inisialisasi, port, dan setiap Web UI |
 | `OPEN-DASHBOARDS.bat` | Membuka semua Web UI di browser default |
 | `STOP-CAMPUSFLOW.bat` | Menghentikan semua container, **data tetap aman** |
+| `RESTORE-WAREHOUSE-BASELINE.bat` | Mengembalikan isi `warehouse_db` ke baseline UAS resmi (238 baris) dalam satu transaksi, tanpa menghapus volume. Meminta konfirmasi `RESTORE` |
 | `RESET-CAMPUSFLOW.bat` | Reset total (menghapus semua volume data) — hanya untuk pemulihan |
 
 Platform terdiri dari **18 container**: 13 layanan permanen + 5 container inisialisasi sekali-jalan (`postgres-init`, `minio-init`, `kafka-init`, `airflow-init`, `gitea-init`). Container inisialisasi berstatus **`Exited (0)`** setelah selesai — itu kondisi normal, bukan error.

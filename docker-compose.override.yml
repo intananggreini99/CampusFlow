@@ -1,0 +1,11 @@
+services:
+  spark-master:
+    deploy:
+      resources:
+        limits:
+          cpus: "3.0"
+  spark-worker:
+    deploy:
+      resources:
+        limits:
+          cpus: "3.0"

@@ -159,7 +159,8 @@ docker exec campusflow-postgres psql -U warehouse_user -d warehouse_db -c "SELEC
 Paket `UAS-DATA-QUALITY/` dan mesin eksperimen `experiments/` memakai pipeline yang sama tanpa mengganggu data produksi:
 - DAG menerima `dag_run.conf`, misalnya `output_namespace`, `db_name`, `input_path`, `csv_limit`, `rest_limit`, `kafka_max_records`, `max_error_rate_percent`, `batch_id`, dan `experiment_id`. Bila `output_namespace` diisi, semua objek MinIO ditulis di bawah namespace tersebut, dan Spark/dbt memakai `warehouse_exp_db`.
 - Pengaman: namespace eksperimen ditolak bila diarahkan ke `warehouse_db`, dan `reset_staging`/`--full-refresh` tidak pernah dijalankan di `warehouse_db`.
-- **Dataset A** (`1. Data Source & Ingestion/data/batch/canteen_transactions_seed.csv`) dikunci SHA-256 dan tidak disertakan di zip. Salin file resmi ke folder itu. Tanpa file ini, DAG memakai `canteen_transactions_default.csv`.
+- **Dataset A** (`1. Data Source & Ingestion/data/batch/canteen_transactions_seed.csv`, 500 record) kini disertakan dari rilis dosen dan dikunci SHA-256 (`4c76492c…`). Jangan dibuka lalu disimpan ulang dengan Excel/editor. Bila file ini hilang, DAG memakai `canteen_transactions_default.csv`.
+- **Baseline `warehouse_db` (238 baris)** dari `init-warehouse-baseline.sql` dimuat otomatis oleh `postgres-init` selama tabel warehouse masih kosong (volume baru maupun lama). `VERIFY-HEALTH` menampilkan baris `Baseline warehouse_db`. Trigger manual DAG pada langkah 5.3 menambah data ke `warehouse_db`; untuk mengembalikannya ke 238 baris jalankan `RESTORE-WAREHOUSE-BASELINE.bat` (ketik `RESTORE`). Volume tidak dihapus dan `warehouse_exp_db` tidak disentuh.
 - Mulai dari [`UAS-DATA-QUALITY/START-HERE.md`](UAS-DATA-QUALITY/START-HERE.md), lalu jalankan `uas-preflight.ps1 -CheckDocker` setelah `START-CAMPUSFLOW.bat` selesai.
 
 ---
@@ -169,6 +170,7 @@ Paket `UAS-DATA-QUALITY/` dan mesin eksperimen `experiments/` memakai pipeline y
 | Aksi | Perintah | Data |
 | :--- | :--- | :--- |
 | Stop aman | `STOP-CAMPUSFLOW.bat` (atau `-y` tanpa konfirmasi) | **Disimpan** |
+| Kembalikan `warehouse_db` ke baseline UAS (238 baris) | `RESTORE-WAREHOUSE-BASELINE.bat` (ketik `RESTORE`) | Hanya isi tabel warehouse `warehouse_db` yang diganti |
 | Reset total | `RESET-CAMPUSFLOW.bat` (ketik `RESET`) | **Dihapus semua** |
 
 Gunakan reset hanya bila platform rusak parah. Mengubah password di `.env` **tidak** memerlukan reset: superuser PostgreSQL, akun aplikasi, admin Gitea, dan login Airflow/MinIO disinkronkan setiap start.
@@ -214,10 +216,12 @@ Panduan lengkap: [`Documentation/02-Operations/TROUBLESHOOTING.md`](Documentatio
 ├── START-CAMPUSFLOW.bat         # Launcher satu klik
 ├── STOP-CAMPUSFLOW.bat          # Shutdown aman (volume dipertahankan)
 ├── RESET-CAMPUSFLOW.bat         # Reset total (hapus volume)
+├── RESTORE-WAREHOUSE-BASELINE.bat # Kembalikan warehouse_db ke baseline UAS 238 baris (tanpa hapus volume)
 ├── VERIFY-HEALTH.bat / .ps1     # Verifikasi container + Web UI
 ├── OPEN-DASHBOARDS.bat          # Buka semua Web UI di browser
 ├── PERBAIKAN-DAN-PENGUJIAN.md   # Laporan perbaikan & hasil pengujian
 ├── init-databases.sql           # Inisialisasi database pada volume baru (idempoten)
+├── init-warehouse-baseline.sql  # Baseline resmi warehouse_db (238 baris), dimuat oleh postgres-init
 ├── platform-init/postgres/      # Bootstrap database (postgres-init, termasuk warehouse_exp_db)
 ├── 1. Data Source & Ingestion/  # Mock API, Kafka scripts + seed, CSV (Dataset A + default)
 ├── 2. Processing & Storage/     # Spark jobs + runner, DDL warehouse, dbt (layer 2)

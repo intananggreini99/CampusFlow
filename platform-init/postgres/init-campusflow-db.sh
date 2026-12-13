@@ -11,6 +11,10 @@
 #   4. Prepares the isolated UAS experiment database (WAREHOUSE_EXP_DB_NAME,
 #      default warehouse_exp_db) the same way. This step is NON-fatal: if it fails
 #      the production platform still starts and only the experiments are affected.
+#   5. Loads the official warehouse_db baseline (238 rows, init-warehouse-baseline.sql)
+#      when the warehouse tables are still empty (WAREHOUSE_BASELINE_MODE=auto), or
+#      replaces their content on request (=force, RESTORE-WAREHOUSE-BASELINE.bat).
+#      One transaction; NON-fatal: on any error nothing changes and the platform starts.
 #
 # The original stack never created these databases, so airflow-init, Gitea and
 # the Spark warehouse loader failed on a fresh machine.
@@ -154,6 +158,124 @@ if [ -n "$WAREHOUSE_EXP_DB_NAME" ] && [ "$WAREHOUSE_EXP_DB_NAME" != "$WAREHOUSE_
         log "WARNING: could not prepare experiment database '${WAREHOUSE_EXP_DB_NAME}'."
         log "         The CampusFlow platform is NOT affected; only UAS Full-Stack experiments need it."
     fi
+fi
+
+# ------------------------------------------------------------------------------
+# 3c. Official warehouse_db baseline (init-warehouse-baseline.sql, 238 fact rows)
+#     The file is the lecturer's pg_dump. Only its COPY data blocks are used here:
+#     the tables themselves come from the DDL in step 3, so the result is the same
+#     on a fresh volume and on a volume created before the baseline existed.
+#       auto  (default) load only when EVERY baseline table in warehouse_db is empty
+#       force           empty those tables, then load (RESTORE-WAREHOUSE-BASELINE.bat)
+#       off             skip
+#     Runs in ONE transaction (all or nothing) and is never fatal.
+#     warehouse_exp_db is never touched here.
+# ------------------------------------------------------------------------------
+WAREHOUSE_BASELINE_FILE="${WAREHOUSE_BASELINE_FILE:-/opt/campusflow/sql/init-warehouse-baseline.sql}"
+WAREHOUSE_BASELINE_MODE="$(echo "${WAREHOUSE_BASELINE_MODE:-auto}" | tr 'A-Z' 'a-z')"
+# "force" empties warehouse_db tables, so it is honoured only with an explicit one-off
+# confirmation (passed by RESTORE-WAREHOUSE-BASELINE.bat via "docker compose run -e"),
+# never from a value left behind in .env that would wipe the warehouse on every start.
+if [ "$WAREHOUSE_BASELINE_MODE" = "force" ] && [ "${WAREHOUSE_BASELINE_CONFIRM:-}" != "RESTORE" ]; then
+    log "WARNING: WAREHOUSE_BASELINE_MODE=force without WAREHOUSE_BASELINE_CONFIRM=RESTORE - using auto."
+    WAREHOUSE_BASELINE_MODE=auto
+fi
+# Load order respects the foreign keys of the DDL (dimensions -> fact -> aggregate).
+BASELINE_TABLES="gold.dim_date gold.dim_canteen_stalls gold.dim_payment_methods gold.dim_students gold.fct_canteen_transactions gold.agg_daily_stall_revenue staging.stg_canteen_transactions"
+BASELINE_EXPECTED_FACT_ROWS=238
+
+baseline_counts() {
+    # Prints "<total rows in all baseline tables> <fact rows>".
+    total_sql=""
+    for t in $BASELINE_TABLES; do
+        total_sql="${total_sql}${total_sql:+ + }(SELECT count(*) FROM ${t})"
+    done
+    psql -v ON_ERROR_STOP=1 -qtAX -F ' ' -d "$WAREHOUSE_DB_NAME" \
+        -c "SELECT ${total_sql}, (SELECT count(*) FROM gold.fct_canteen_transactions)"
+}
+
+baseline_file_rows() {
+    # Number of data rows the baseline file holds for BASELINE_TABLES.
+    tr -d '\r' < "$WAREHOUSE_BASELINE_FILE" | awk -v tables=" $BASELINE_TABLES " '
+        $1 == "COPY" && index(tables, " " $2 " ") && $NF == "stdin;" { inb = 1; next }
+        inb && $0 == "\\." { inb = 0; next }
+        inb { n++ }
+        END { print n + 0 }
+    '
+}
+
+build_baseline_script() {
+    out="$1"
+    clean="/tmp/campusflow-baseline.clean.sql"
+    tr -d '\r' < "$WAREHOUSE_BASELINE_FILE" > "$clean" || return 1
+    {
+        echo "BEGIN;"
+        echo "SET LOCAL client_encoding = 'UTF8';"
+        if [ "$WAREHOUSE_BASELINE_MODE" = "force" ]; then
+            echo "TRUNCATE TABLE gold.agg_daily_stall_revenue, gold.fct_canteen_transactions, gold.dim_students, gold.dim_canteen_stalls, gold.dim_payment_methods, gold.dim_date, staging.stg_canteen_transactions;"
+        fi
+        for t in $BASELINE_TABLES; do
+            awk -v t="$t" '
+                $1 == "COPY" && $2 == t && $NF == "stdin;" { inb = 1; found = 1 }
+                inb { print }
+                inb && $0 == "\\." { inb = 0 }
+                END { if (!found || inb) exit 3 }
+            ' "$clean" || { log "WARNING: no complete COPY block for ${t} in ${WAREHOUSE_BASELINE_FILE}."; return 1; }
+        done
+        # Keep SERIAL sequences ahead of the loaded keys (dbt computes its own keys, but a
+        # manual INSERT must never collide with the baseline rows).
+        for pair in gold.dim_canteen_stalls:stall_key gold.dim_payment_methods:payment_method_key \
+                    gold.dim_students:student_key gold.fct_canteen_transactions:transaction_key; do
+            tbl="${pair%%:*}"
+            col="${pair#*:}"
+            echo "SELECT setval(s::regclass, GREATEST(m, 1), m > 0) FROM (SELECT pg_get_serial_sequence('${tbl}', '${col}') AS s, COALESCE(max(${col}), 0) AS m FROM ${tbl}) x WHERE s IS NOT NULL;"
+        done
+        echo "COMMIT;"
+    } > "$out"
+}
+
+load_warehouse_baseline() {
+    case "$WAREHOUSE_BASELINE_MODE" in
+        off|skip|false|0)
+            log "Warehouse baseline: skipped (WAREHOUSE_BASELINE_MODE=${WAREHOUSE_BASELINE_MODE})."
+            return 0 ;;
+        auto|force) ;;
+        *)
+            log "WARNING: unknown WAREHOUSE_BASELINE_MODE='${WAREHOUSE_BASELINE_MODE}' (use auto, force or off) - baseline skipped."
+            return 0 ;;
+    esac
+    if [ ! -f "$WAREHOUSE_BASELINE_FILE" ]; then
+        log "WARNING: baseline file ${WAREHOUSE_BASELINE_FILE} not found - warehouse_db baseline not loaded."
+        return 1
+    fi
+    counts="$(baseline_counts)" || { log "WARNING: cannot count the warehouse tables in '${WAREHOUSE_DB_NAME}'."; return 1; }
+    total="${counts%% *}"
+    fact="${counts##* }"
+    if [ "$WAREHOUSE_BASELINE_MODE" = "auto" ] && [ "$total" != "0" ]; then
+        if [ "$fact" = "$BASELINE_EXPECTED_FACT_ROWS" ] && [ "$total" = "$(baseline_file_rows)" ]; then
+            log "Warehouse baseline: '${WAREHOUSE_DB_NAME}' already holds ${fact} fact rows - nothing to do."
+        else
+            log "Warehouse baseline: '${WAREHOUSE_DB_NAME}' already contains data (${fact} fact rows, ${total} rows in total);"
+            log "         not touched automatically. To reset it to the official ${BASELINE_EXPECTED_FACT_ROWS}-row baseline run"
+            log "         RESTORE-WAREHOUSE-BASELINE.bat (it asks for confirmation first)."
+        fi
+        return 0
+    fi
+    script="/tmp/campusflow-baseline.load.sql"
+    build_baseline_script "$script" || return 1
+    log "Warehouse baseline: loading the official baseline into '${WAREHOUSE_DB_NAME}' (mode=${WAREHOUSE_BASELINE_MODE}, before: ${fact} fact rows) ..."
+    if ! psql -v ON_ERROR_STOP=1 -qX -d "$WAREHOUSE_DB_NAME" -f "$script" >/tmp/campusflow-baseline.out 2>&1; then
+        sed 's/^/[postgres-init]   /' /tmp/campusflow-baseline.out
+        log "WARNING: loading the baseline failed - the transaction was rolled back, nothing changed."
+        return 1
+    fi
+    counts="$(baseline_counts)" || return 1
+    log "Warehouse baseline: '${WAREHOUSE_DB_NAME}' now holds ${counts##* } fact rows (${counts%% *} rows in the baseline tables)."
+}
+
+if ! load_warehouse_baseline; then
+    log "WARNING: the warehouse_db baseline step did not complete. The platform is NOT affected;"
+    log "         only the UAS check 'warehouse_db = ${BASELINE_EXPECTED_FACT_ROWS} rows' needs it."
 fi
 
 # ------------------------------------------------------------------------------

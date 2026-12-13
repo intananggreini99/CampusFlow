@@ -329,6 +329,22 @@ if ($allPass -and -not $SkipDagCheck) {
     }
 }
 
+# Official UAS baseline of warehouse_db (loaded by postgres-init from init-warehouse-baseline.sql).
+# Informational only: it never changes the READY / NOT READY status.
+if ($allPass) {
+    $whUser = Get-EnvValue $envValues "WAREHOUSE_DB_USER" "warehouse_user"
+    $whDb = Get-EnvValue $envValues "WAREHOUSE_DB_NAME" "warehouse_db"
+    $whRows = docker exec campusflow-postgres psql -U $whUser -d $whDb -t -A -c "SELECT COUNT(*) FROM gold.fct_canteen_transactions;" 2>$null
+    $whRows = ("" + $whRows).Trim()
+    if ($whRows -eq "238") {
+        Write-Host ("[PASS] {0,-38} {1}" -f "Baseline warehouse_db", "238 baris (baseline resmi UAS)") -ForegroundColor Green
+    } elseif ($whRows -match '^[0-9]+$') {
+        Write-Host ("[INFO] {0,-38} {1}" -f "Baseline warehouse_db", ($whRows + " baris, bukan 238 - untuk UAS jalankan RESTORE-WAREHOUSE-BASELINE.bat")) -ForegroundColor Yellow
+    } else {
+        Write-Host ("[INFO] {0,-38} {1}" -f "Baseline warehouse_db", "belum dapat dibaca (cek lagi setelah postgres-init selesai)") -ForegroundColor Yellow
+    }
+}
+
 Write-Host ""
 if ($allPass) {
     $giteaUser = Get-EnvValue $envValues "GITEA_ADMIN_USER" "administrator"
@@ -354,6 +370,7 @@ if ($allPass) {
     Write-Host  "  Kafka             : localhost:9092  (topic campusflow.canteen.transactions)"
     Write-Host ""
     Write-Host "Jalankan pipeline: Airflow UI -> DAG campusflow_canteen_e2e_dag -> Trigger." -ForegroundColor DarkGray
+    Write-Host "Mode UAS: jangan trigger manual (menambah data ke warehouse_db); pakai UAS-DATA-QUALITY\scripts\uas-run.ps1." -ForegroundColor DarkGray
     exit 0
 }
 
