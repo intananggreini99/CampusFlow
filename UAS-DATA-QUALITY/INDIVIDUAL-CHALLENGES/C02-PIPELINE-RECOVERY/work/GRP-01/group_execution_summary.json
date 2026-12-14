@@ -1,0 +1,60 @@
+{
+  "group_id": "GRP-01",
+  "dataset_id": "DS-GRP-01",
+  "dataset_path": "UAS-DATA-QUALITY\\01-ENVIRONMENT\\generated\\GRP-01\\GRP-01_DS-GRP-01.csv",
+  "dataset_raw_sha256_before": "4112107be8671b0e2e4e1abaf5d27a635e764405a92ae7081463ec3bb7609637",
+  "dataset_raw_sha256_after": "4112107be8671b0e2e4e1abaf5d27a635e764405a92ae7081463ec3bb7609637",
+  "dataset_canonical_sha256_before": "a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc",
+  "dataset_canonical_sha256_after": "a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc",
+  "dataset_immutability_verified": true,
+  "generation_seed": 202601,
+  "reference_time": "2026-11-22T20:00:00Z",
+  "reference_time_basis": "derived_from_dataset_date(2026-11-22T20:00:00Z)",
+  "execution_mode": "validation",
+  "planned_runs": 5,
+  "completed_runs": 5,
+  "failed_runs_count": 0,
+  "failed_runs": [],
+  "overall_status": "COMPLETED",
+  "runs": [
+    {
+      "scenario_id": "SCN-E0-BASE",
+      "run_number": 1,
+      "batch_id": "BATCH-GRP-01-SCN-E0-BASE-R01",
+      "status": "SKIPPED_ALREADY_COMPLETED",
+      "run_dir": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\SCN-E0-BASE\\run_01"
+    },
+    {
+      "scenario_id": "SCN-E0-BASE",
+      "run_number": 2,
+      "batch_id": "BATCH-GRP-01-SCN-E0-BASE-R02",
+      "status": "SKIPPED_ALREADY_COMPLETED",
+      "run_dir": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\SCN-E0-BASE\\run_02"
+    },
+    {
+      "scenario_id": "SCN-E0-BASE",
+      "run_number": 3,
+      "batch_id": "BATCH-GRP-01-SCN-E0-BASE-R03",
+      "status": "SKIPPED_ALREADY_COMPLETED",
+      "run_dir": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\SCN-E0-BASE\\run_03"
+    },
+    {
+      "scenario_id": "SCN-E0-BASE",
+      "run_number": 4,
+      "batch_id": "BATCH-GRP-01-SCN-E0-BASE-R04",
+      "status": "COMPLETED",
+      "run_dir": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\SCN-E0-BASE\\run_04"
+    },
+    {
+      "scenario_id": "SCN-E0-BASE",
+      "run_number": 5,
+      "batch_id": "BATCH-GRP-01-SCN-E0-BASE-R05",
+      "status": "SKIPPED_ALREADY_COMPLETED",
+      "run_dir": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\SCN-E0-BASE\\run_05"
+    }
+  ],
+  "export_files": {
+    "experiment_results_json": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\experiment_results.json",
+    "experiment_summary_csv": "C:\\Users\\Dell\\OneDrive - Politeknik Elektronika Negeri Surabaya\\Documents\\Sains data\\sem 5\\Data Processing Workflow\\DPW-14\\CampusFlow\\UAS-DATA-QUALITY\\INDIVIDUAL-CHALLENGES\\C02-PIPELINE-RECOVERY\\work\\GRP-01\\experiment_summary.csv"
+  }
+}

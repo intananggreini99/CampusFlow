@@ -79,7 +79,7 @@ x-airflow-common: &airflow-common
     REST_API_URL: http://mock-rest-api:8000/api/v1/transactions
     WEBHOOK_RECEIVER_URL: http://webhook-receiver:5000/alert
     SPARK_RUNNER_URL: http://spark-master:5050/submit
-    SPARK_SUBMIT_TIMEOUT: "600"
+    SPARK_SUBMIT_TIMEOUT: "1500"
     CSV_SEED_PATH: /opt/campusflow/data/batch/canteen_transactions_seed.csv
     AIRFLOW_UI_BASE_URL: http://localhost:8080
     DBT_PROJECT_DIR: /opt/airflow/dags/dbt_campusflow
@@ -138,7 +138,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
     ports:
-      - "5432:5432"
+      - "5439:5432"
     volumes:
       - campusflow_postgres_data:/var/lib/postgresql/data
       - ./platform-init/postgres/ensure-superuser.sh:/opt/campusflow/ensure-superuser.sh:ro
@@ -759,7 +759,7 @@ services:
       # Global runner registration token (also given to act_runner below).
       GITEA_RUNNER_REGISTRATION_TOKEN: ${GITEA_RUNNER_REGISTRATION_TOKEN:?GITEA_RUNNER_REGISTRATION_TOKEN must be set in .env (min. 32 chars)}
     ports:
-      - "3000:3000"
+      - "3003:3000"
       - "2222:22"
     volumes:
       - campusflow_gitea_data:/data

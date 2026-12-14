@@ -1137,9 +1137,9 @@ with DAG(
     spark_transform_task = PythonOperator(
         task_id="run_spark_transformations",
         python_callable=run_spark_transformations,
-        retries=1,
+        retries=0,
         retry_delay=timedelta(seconds=30),
-        execution_timeout=timedelta(minutes=10),
+        execution_timeout=timedelta(minutes=26),
     )
 
     # Stage 6: Valid Processing Path — dbt Gold Warehouse & Data Quality

@@ -1,0 +1,877 @@
+# ==============================================================================
+# CampusFlow — DPW Pertemuan 14 Root Consolidated Compose Configuration
+# Target Project: dpw-p14-campusflow
+# Fully Isolated from Pertemuan 13 (Dedicated PostgreSQL & Encapsulated Stack)
+#
+# Reliability revision (see PERBAIKAN-DAN-PENGUJIAN.md):
+#   * one-shot bootstrap jobs: postgres-init, minio-init, kafka-init, gitea-init
+#   * custom Airflow image (confluent-kafka + dbt) built from Dockerfile.airflow
+#   * health checks that do not overload WSL2, safe memory limits, log rotation
+#   * all credentials flow from .env (no more hard-coded copies in Spark/dbt)
+# ==============================================================================
+
+name: dpw-p14-campusflow
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-airflow-common: &airflow-common
+  image: ${CAMPUSFLOW_AIRFLOW_IMAGE:-campusflow-airflow:3.4.0}
+  # Local image: always (re)built from Dockerfile.airflow, never pulled from a registry.
+  pull_policy: build
+  build:
+    context: ./3. Orchestration & Monitoring
+    dockerfile: Dockerfile.airflow
+    args:
+      AIRFLOW_BASE_IMAGE: ${AIRFLOW_BASE_IMAGE:-apache/airflow:3.4.0}
+  restart: unless-stopped
+  user: "${AIRFLOW_UID:-50000}:0"
+  logging: *default-logging
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: ${AIRFLOW__CORE__PARALLELISM:-8}
+    AIRFLOW__CORE__LOAD_EXAMPLES: ${AIRFLOW__CORE__LOAD_EXAMPLES:-false}
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: ${AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION:-false}
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: ${AIRFLOW__CORE__DEFAULT_TIMEZONE:-utc}
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?AIRFLOW_FERNET_KEY must be set in .env}
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: ${AIRFLOW_ADMIN_USERNAME:-admin}:admin
+    # false = the UI shows a login page (AIRFLOW_ADMIN_USERNAME / AIRFLOW_ADMIN_PASSWORD).
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: ${AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS:-false}
+    # Written by airflow-api-server at every start INSIDE the container. It used to be written
+    # into the bind-mounted ./config folder followed by chmod; on Windows bind mounts a chmod by a
+    # non-owner fails ("Operation not permitted"), airflow-init exited 1 and the API server / UI
+    # never started (http://localhost:8080 -> "connection refused").
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/simple_auth_manager_passwords.json
+    # Listen on all interfaces of the container so the published port 8080 reaches the API server.
+    AIRFLOW__API__HOST: 0.0.0.0
+    AIRFLOW__API__PORT: "8080"
+    # Do not litter the Windows-mounted dags/plugins folders with __pycache__ directories.
+    PYTHONDONTWRITEBYTECODE: "1"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER:-airflow_user}:${AIRFLOW_DB_PASSWORD:?AIRFLOW_DB_PASSWORD must be set in .env}@postgres:5432/${AIRFLOW_DB_NAME:-airflow_db}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_PRE_PING: "true"
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?AIRFLOW_SECRET_KEY must be set in .env}
+    # Airflow 3 defaults to 4 API workers (~1 GB RAM) -> OOM inside the 1 GB limit.
+    AIRFLOW__API__WORKERS: ${AIRFLOW__API__WORKERS:-1}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_SECRET_KEY:?AIRFLOW_SECRET_KEY must be set in .env}
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api-server:8080/execution/
+    # Lightweight HTTP health endpoint (port 8974) instead of a heavy CLI probe.
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__LOGGING__BASE_LOG_FOLDER: /opt/airflow/logs
+    AIRFLOW__LOGGING__LOGGING_LEVEL: INFO
+    # NOTE: AIRFLOW__DAG_PROCESSOR__DAG_BUNDLE_CONFIG_LIST is intentionally NOT set:
+    # Airflow then uses its default "dags-folder" bundle (the mounted ./dags folder).
+    # See README section "GitDagBundle (opsional)" to switch to the Gitea repository.
+    PYTHONPATH: /opt/airflow
+    AIRFLOW_UID: ${AIRFLOW_UID:-50000}
+    AIRFLOW_ADMIN_USERNAME: ${AIRFLOW_ADMIN_USERNAME:-admin}
+    AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin123}
+    # ---- CampusFlow runtime integration (read by the DAG, callbacks and dbt) ----
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-admin123}
+    MINIO_BUCKET: campusflow
+    KAFKA_BROKER_INTERNAL: kafka:29092
+    KAFKA_TOPIC_TRANSACTIONS: ${KAFKA_TOPIC_TRANSACTIONS:-campusflow.canteen.transactions}
+    REST_API_URL: http://mock-rest-api:8000/api/v1/transactions
+    WEBHOOK_RECEIVER_URL: http://webhook-receiver:5000/alert
+    SPARK_RUNNER_URL: http://spark-master:5050/submit
+    SPARK_SUBMIT_TIMEOUT: "600"
+    CSV_SEED_PATH: /opt/campusflow/data/batch/canteen_transactions_seed.csv
+    AIRFLOW_UI_BASE_URL: http://localhost:8080
+    DBT_PROJECT_DIR: /opt/airflow/dags/dbt_campusflow
+    DBT_TARGET_PATH: /tmp/dbt/target
+    DBT_LOG_PATH: /tmp/dbt/logs
+    DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    WAREHOUSE_DB_HOST: postgres
+    WAREHOUSE_DB_PORT: "5432"
+    WAREHOUSE_DB_NAME: ${WAREHOUSE_DB_NAME:-warehouse_db}
+    WAREHOUSE_DB_USER: ${WAREHOUSE_DB_USER:-warehouse_user}
+    WAREHOUSE_DB_PASSWORD: ${WAREHOUSE_DB_PASSWORD:?WAREHOUSE_DB_PASSWORD must be set in .env}
+    # Isolated database for the UAS experiments (dag_run.conf output_namespace / db_name).
+    WAREHOUSE_EXP_DB_NAME: ${WAREHOUSE_EXP_DB_NAME:-warehouse_exp_db}
+    # Git connection to the Gitea repository (used only by the optional GitDagBundle mode,
+    # docker-compose.gitops.yml). Credentials come from .env (GITEA_ADMIN_USER/PASSWORD).
+    AIRFLOW_CONN_CONN_GITEA_REPO: '{"conn_type": "git", "host": "http://gitea:3000/campusflow/campusflow-pipeline.git", "login": "${GITEA_ADMIN_USER:-administrator}", "password": "${GITEA_ADMIN_PASSWORD:-admin123}"}'
+  volumes:
+    - ./3. Orchestration & Monitoring/dags:/opt/airflow/dags
+    - ./3. Orchestration & Monitoring/plugins:/opt/airflow/plugins
+    - ./3. Orchestration & Monitoring/config:/opt/airflow/config
+    - ./1. Data Source & Ingestion/data/batch:/opt/campusflow/data/batch:ro
+    - campusflow_airflow_logs:/opt/airflow/logs
+  networks:
+    - airflow-network
+    - database-network
+    - source-network
+    - stream-network
+    - compute-network
+    - storage-network
+    - gitops-network
+
+services:
+  # ============================================================================
+  # 0. DEDICATED DATABASE & STORAGE CORE
+  # ============================================================================
+  postgres:
+    image: postgres:16.16-alpine
+    container_name: campusflow-postgres
+    restart: unless-stopped
+    logging: *default-logging
+    stop_grace_period: 30s
+    # tini as PID 1: reaps the background superuser-sync helper started below.
+    init: true
+    # The official image applies POSTGRES_USER / POSTGRES_PASSWORD only when the data volume is
+    # created. ensure-superuser.sh (local socket, trusted by the image) creates/updates that
+    # superuser on every start, so a changed .env also works on an existing volume.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        rm -f /tmp/campusflow-superuser.ready
+        tr -d '\r' < /opt/campusflow/ensure-superuser.sh > /tmp/ensure-superuser.sh
+        (sh /tmp/ensure-superuser.sh &)
+        exec docker-entrypoint.sh postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+    ports:
+      - "5439:5432"
+    volumes:
+      - campusflow_postgres_data:/var/lib/postgresql/data
+      - ./platform-init/postgres/ensure-superuser.sh:/opt/campusflow/ensure-superuser.sh:ro
+      # Runs only when the data volume is created (official image behaviour). Idempotent;
+      # postgres-init below re-syncs every role/password from .env on EVERY start.
+      # init-warehouse-baseline.sql is deliberately NOT mounted here: postgres-init loads it
+      # (a failing init script would leave a half-initialised volume that is never retried).
+      - ./init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    networks:
+      database-network:
+        aliases:
+          - postgres
+    healthcheck:
+      # Healthy = server accepts TCP connections AND the superuser sync has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER:-admin}\" -d \"$${POSTGRES_DB:-postgres}\" && test -f /tmp/campusflow-superuser.ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  # Creates airflow_db / gitea_db / warehouse_db + users and the warehouse schemas.
+  # Idempotent: runs on every start and also repairs an existing volume.
+  postgres-init:
+    image: postgres:16.16-alpine
+    container_name: postgres-init
+    restart: "no"
+    logging: *default-logging
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - tr -d '\r' < /opt/campusflow/init-campusflow-db.sh > /tmp/init-campusflow-db.sh && exec sh /tmp/init-campusflow-db.sh
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      AIRFLOW_DB_NAME: ${AIRFLOW_DB_NAME:-airflow_db}
+      AIRFLOW_DB_USER: ${AIRFLOW_DB_USER:-airflow_user}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?AIRFLOW_DB_PASSWORD must be set in .env}
+      GITEA_DB_NAME: ${GITEA_DB_NAME:-gitea_db}
+      GITEA_DB_USER: ${GITEA_DB_USER:-gitea_user}
+      GITEA_DB_PASSWORD: ${GITEA_DB_PASSWORD:?GITEA_DB_PASSWORD must be set in .env}
+      WAREHOUSE_DB_NAME: ${WAREHOUSE_DB_NAME:-warehouse_db}
+      WAREHOUSE_DB_USER: ${WAREHOUSE_DB_USER:-warehouse_user}
+      WAREHOUSE_DB_PASSWORD: ${WAREHOUSE_DB_PASSWORD:?WAREHOUSE_DB_PASSWORD must be set in .env}
+      WAREHOUSE_DDL_FILE: /opt/campusflow/sql/init_warehouse_ddl.sql
+      # Isolated UAS experiment warehouse (same owner/password as warehouse_db). Empty = skip.
+      WAREHOUSE_EXP_DB_NAME: ${WAREHOUSE_EXP_DB_NAME:-warehouse_exp_db}
+      # Official warehouse_db baseline (238 fact rows) from init-warehouse-baseline.sql:
+      # auto = load only while the warehouse tables are empty, force = replace, off = skip.
+      # Loaded here (one transaction, never fatal) instead of /docker-entrypoint-initdb.d,
+      # so it also reaches volumes created earlier and can never break the first start.
+      WAREHOUSE_BASELINE_MODE: ${WAREHOUSE_BASELINE_MODE:-auto}
+      WAREHOUSE_BASELINE_FILE: /opt/campusflow/sql/init-warehouse-baseline.sql
+    volumes:
+      - ./platform-init/postgres/init-campusflow-db.sh:/opt/campusflow/init-campusflow-db.sh:ro
+      - ./2. Processing & Storage/warehouse/init_warehouse_ddl.sql:/opt/campusflow/sql/init_warehouse_ddl.sql:ro
+      - ./init-warehouse-baseline.sql:/opt/campusflow/sql/init-warehouse-baseline.sql:ro
+    networks:
+      - database-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  minio:
+    # MinIO stopped publishing community images in Oct 2025; Chainguard's free image is used.
+    # Pin a digest in .env (MINIO_IMAGE) if you need a frozen version.
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
+    container_name: minio
+    restart: unless-stopped
+    logging: *default-logging
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-admin123}
+      MINIO_REGION_NAME: ${AWS_DEFAULT_REGION:-us-east-1}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - campusflow_minio_data:/data
+    networks:
+      - storage-network
+    healthcheck:
+      # Works whether the image ships curl or only the mc client.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live >/dev/null 2>&1 || mc ready local >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 10s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  # Creates bucket "campusflow" + standard prefixes (previously never created -> the
+  # first DAG task failed with NoSuchBucket on a fresh install).
+  minio-init:
+    <<: *airflow-common
+    container_name: minio-init
+    restart: "no"
+    user: "${AIRFLOW_UID:-50000}:0"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        for attempt in $$(seq 1 40); do
+          if python /opt/campusflow/init_minio.py; then exit 0; fi
+          echo "[minio-init] MinIO not ready yet (attempt $$attempt/40), retrying in 5s ..."
+          sleep 5
+        done
+        echo "[minio-init] ERROR: could not initialise MinIO bucket."
+        exit 1
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-admin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-admin123}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      MINIO_BUCKET_NAME: campusflow
+    volumes:
+      - ./2. Processing & Storage/scripts/init_minio.py:/opt/campusflow/init_minio.py:ro
+    networks:
+      - storage-network
+    depends_on:
+      minio:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  # ============================================================================
+  # 1. DATA SOURCE & STREAMING (LAYER 1)
+  # ============================================================================
+  mock-rest-api:
+    build:
+      context: ./1. Data Source & Ingestion/api
+      dockerfile: Dockerfile
+    image: campusflow-mock-rest-api:latest
+    pull_policy: build
+    container_name: mock-rest-api
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "8000:8000"
+    networks:
+      source-network:
+        aliases:
+          - mock-api
+          - mock-rest-api
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.10"
+          memory: 128M
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    restart: unless-stopped
+    logging: *default-logging
+    stop_grace_period: 30s
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:29093"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx768m"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"
+    volumes:
+      - campusflow_kafka_data:/var/lib/kafka/data
+    networks:
+      - stream-network
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 15s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.50"
+          memory: 512M
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+
+  # Creates topic campusflow.canteen.transactions and seeds it once with sample events.
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka-init
+    restart: "no"
+    logging: *default-logging
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - tr -d '\r' < /opt/campusflow/kafka/init_kafka_topic.sh > /tmp/init_kafka_topic.sh && exec bash /tmp/init_kafka_topic.sh
+    environment:
+      KAFKA_BOOTSTRAP_SERVER: kafka:29092
+      KAFKA_TOPIC_TRANSACTIONS: ${KAFKA_TOPIC_TRANSACTIONS:-campusflow.canteen.transactions}
+      KAFKA_TOPIC_PARTITIONS: "3"
+      KAFKA_SEED_ON_INIT: ${KAFKA_SEED_ON_INIT:-true}
+      KAFKA_SEED_FILE: /opt/campusflow/kafka/seed/kafka_seed_events.jsonl
+      KAFKA_HEAP_OPTS: "-Xmx256m"
+    volumes:
+      - ./1. Data Source & Ingestion/kafka:/opt/campusflow/kafka:ro
+    networks:
+      - stream-network
+    depends_on:
+      kafka:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  # ============================================================================
+  # 2. PROCESSING & COMPUTE (LAYER 2)
+  # ============================================================================
+  spark-master:
+    image: apache/spark@sha256:b49e3b73ce385c1693cc3294ec4b5b3882e9fa9bd5fc599d4c79198abc49cc94  # apache/spark:3.5.1
+    container_name: spark-master
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    # Supervises the Spark Master daemon AND the Spark Job Runner: if either dies the
+    # container exits and Docker restarts it (previously a dead master went unnoticed).
+    command:
+      - bash
+      - -c
+      - |
+        /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master --host spark-master --port 7077 --webui-port 8081 --properties-file /opt/spark/conf/spark-defaults.conf &
+        python3 -u /opt/spark/jobs/spark_runner.py &
+        trap 'kill -TERM $$(jobs -p) 2>/dev/null; wait; exit 0' TERM INT
+        wait -n
+        echo "[spark-master] A supervised process exited - stopping container so Docker can restart it."
+        kill -TERM $$(jobs -p) 2>/dev/null
+        exit 1
+    environment:
+      SPARK_MASTER_HOST: spark-master
+      SPARK_MASTER_PORT: 7077
+      # Same port inside and outside the container, so the links rendered by the
+      # Spark UIs (SPARK_PUBLIC_DNS=localhost) open correctly in the host browser.
+      SPARK_MASTER_WEBUI_PORT: 8081
+      SPARK_DAEMON_MEMORY: 512m
+      SPARK_PUBLIC_DNS: localhost
+      SPARK_MASTER_URL: spark://spark-master:7077
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-admin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-admin123}
+      WAREHOUSE_DB_HOST: postgres
+      WAREHOUSE_DB_PORT: "5432"
+      WAREHOUSE_DB_NAME: ${WAREHOUSE_DB_NAME:-warehouse_db}
+      WAREHOUSE_DB_USER: ${WAREHOUSE_DB_USER:-warehouse_user}
+      WAREHOUSE_DB_PASSWORD: ${WAREHOUSE_DB_PASSWORD:?WAREHOUSE_DB_PASSWORD must be set in .env}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      SPARK_RUNNER_WARMUP: ${SPARK_RUNNER_WARMUP:-true}
+    ports:
+      - "7077:7077"
+      - "8081:8081"
+      - "5050:5050"
+      - "4040:4040"
+    volumes:
+      - ./2. Processing & Storage/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ./2. Processing & Storage/spark/jobs:/opt/spark/jobs:ro
+      - ./2. Processing & Storage/data:/opt/spark/data:ro
+      - campusflow_spark_ivy:/opt/spark/work-dir
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s http://localhost:8081/ > /dev/null && timeout 2 bash -c '</dev/tcp/spark-master/7077' && curl -f -s -m 4 http://localhost:5050/health > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - compute-network
+      - storage-network
+      - database-network
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.50"
+          memory: 512M
+        limits:
+          cpus: "1.5"
+          # Master daemon + Spark driver JVM + Python driver share this container.
+          memory: 2048M
+
+  spark-worker:
+    image: apache/spark@sha256:b49e3b73ce385c1693cc3294ec4b5b3882e9fa9bd5fc599d4c79198abc49cc94  # apache/spark:3.5.1
+    container_name: spark-worker
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077 -c 1 -m 1G --webui-port 8082 --properties-file /opt/spark/conf/spark-defaults.conf
+    environment:
+      SPARK_MASTER_URL: spark://spark-master:7077
+      SPARK_WORKER_CORES: 1
+      SPARK_WORKER_MEMORY: 1G
+      SPARK_WORKER_WEBUI_PORT: 8082
+      SPARK_DAEMON_MEMORY: 512m
+      SPARK_PUBLIC_DNS: localhost
+      # Every Spark application copies ~300 MB of --packages jars into the worker work dir.
+      # Without cleanup the WSL2 disk fills up after a few dozen DAG runs.
+      SPARK_WORKER_OPTS: "-Dspark.worker.cleanup.enabled=true -Dspark.worker.cleanup.interval=900 -Dspark.worker.cleanup.appDataTtl=3600"
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-admin}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-admin123}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./2. Processing & Storage/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ./2. Processing & Storage/spark/jobs:/opt/spark/jobs:ro
+      - ./2. Processing & Storage/data:/opt/spark/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s http://localhost:8082/ > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - compute-network
+      - storage-network
+      - database-network
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.50"
+          memory: 512M
+        limits:
+          cpus: "1.5"
+          # Worker daemon + one 1 GB executor JVM.
+          memory: 2048M
+
+  # ============================================================================
+  # 3. ORCHESTRATION & MONITORING (LAYER 3)
+  # ============================================================================
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    restart: "no"
+    entrypoint: /bin/bash
+    environment:
+      <<: *airflow-common-env
+      # Superuser credentials for the self-healing bootstrap below (fallback only;
+      # postgres-init normally provisions everything before airflow-init starts).
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      AIRFLOW_DB_NAME: ${AIRFLOW_DB_NAME:-airflow_db}
+      AIRFLOW_DB_USER: ${AIRFLOW_DB_USER:-airflow_user}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?AIRFLOW_DB_PASSWORD must be set in .env}
+    command:
+      - -c
+      - |
+        set -e
+        echo "============================================================"
+        echo "CampusFlow Airflow Bootstrap & Database Migration"
+        echo "============================================================"
+        echo "[1/4] Verifying Airflow database role/database (self-healing, non-blocking)..."
+        python3 - <<'PYBOOT' || echo "WARNING: bootstrap check skipped - continuing (postgres-init already provisions airflow_db)."
+        import os, sys, time
+        try:
+            import psycopg2
+            from psycopg2 import sql
+        except ImportError as exc:
+            print(f"psycopg2 not available ({exc}) - skipping bootstrap check."); sys.exit(0)
+        host = os.environ.get("POSTGRES_HOST", "postgres"); port = int(os.environ.get("POSTGRES_PORT", "5432"))
+        su, su_pw = os.environ.get("POSTGRES_USER", "admin"), os.environ.get("POSTGRES_PASSWORD", "")
+        db, usr, pw = (os.environ.get("AIRFLOW_DB_NAME", "airflow_db"), os.environ.get("AIRFLOW_DB_USER", "airflow_user"),
+                       os.environ.get("AIRFLOW_DB_PASSWORD", ""))
+        conn = None
+        for attempt in range(1, 16):
+            try:
+                conn = psycopg2.connect(host=host, port=port, user=su, password=su_pw, dbname="postgres", connect_timeout=3)
+                break
+            except Exception as exc:
+                print(f"  superuser connection not possible yet (attempt {attempt}/15): {exc}"); time.sleep(2)
+        if conn is None:
+            print("  superuser login failed - skipping (airflow db check below decides)."); sys.exit(0)
+        conn.autocommit = True
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (usr,))
+        if not cur.fetchone():
+            cur.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD %s").format(sql.Identifier(usr)), (pw,))
+            print(f"  role '{usr}' created.")
+        cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,))
+        if not cur.fetchone():
+            cur.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(db), sql.Identifier(usr)))
+            print(f"  database '{db}' created.")
+        conn.close()
+        print(f"  role '{usr}' and database '{db}' present.")
+        PYBOOT
+        echo "[2/4] Checking database connectivity..."
+        for attempt in $$(seq 1 30); do
+          if airflow db check; then break; fi
+          if [ "$$attempt" -eq 30 ]; then echo "ERROR: airflow_db not reachable after 150s."; exit 1; fi
+          echo "  airflow_db not reachable yet (attempt $$attempt/30), retrying in 5s ..."
+          sleep 5
+        done
+        echo "[3/4] Running database migration..."
+        airflow db migrate
+        # Only the two steps above may block the UI. Nothing is written into the bind-mounted
+        # folders here (Windows bind mounts reject chmod/chown by the container user).
+        echo "[4/4] Verifying runtime dependencies of the CampusFlow DAG (non-blocking)..."
+        python3 -c "import confluent_kafka, boto3, requests; print('confluent_kafka', confluent_kafka.version()[0])" \
+          || echo "WARNING: DAG libraries missing - rebuild the image (docker compose build airflow-init)."
+        command -v dbt >/dev/null 2>&1 && echo "dbt found: $$(command -v dbt)" \
+          || echo "WARNING: dbt not found - dbt tasks will fail (the Airflow UI is not affected)."
+        echo "Airflow initialization completed successfully!"
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  airflow-api-server:
+    <<: *airflow-common
+    container_name: airflow-api-server
+    # Writes the SimpleAuthManager password file (AIRFLOW_ADMIN_USERNAME / AIRFLOW_ADMIN_PASSWORD)
+    # inside the container, then replaces the shell with the API server (UI on port 8080).
+    command:
+      - bash
+      - -c
+      - |
+        python3 -c "import json, os; f = os.environ['AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE']; open(f, 'w').write(json.dumps({os.environ['AIRFLOW_ADMIN_USERNAME']: os.environ['AIRFLOW_ADMIN_PASSWORD']}))" \
+          && echo "[airflow-api-server] UI login: $${AIRFLOW_ADMIN_USERNAME} (password from AIRFLOW_ADMIN_PASSWORD in .env)" \
+          || echo "[airflow-api-server] WARNING: password file not written - Airflow prints a generated password in this log."
+        exec airflow api-server
+    ports:
+      - "8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s -m 8 http://localhost:8080/api/v2/monitor/health > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s -m 8 http://localhost:8974/health > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+        limits:
+          cpus: "1.0"
+          # Scheduler + LocalExecutor task processes (Kafka consumer, boto3, dbt) run here.
+          memory: 2048M
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    container_name: airflow-dag-processor
+    command: dag-processor
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --local || exit 1"]
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+        limits:
+          cpus: "0.75"
+          memory: 1024M
+
+  airflow-triggerer:
+    <<: *airflow-common
+    container_name: airflow-triggerer
+    command: triggerer
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type TriggererJob --local || exit 1"]
+      interval: 30s
+      timeout: 30s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+        limits:
+          cpus: "0.75"
+          memory: 1024M
+
+  webhook-receiver:
+    build:
+      context: ./3. Orchestration & Monitoring/webhook
+      dockerfile: Dockerfile
+    image: campusflow-webhook-receiver:latest
+    pull_policy: build
+    container_name: webhook-receiver
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "5001:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s -m 4 http://localhost:5000/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - source-network
+      - airflow-network
+    deploy:
+      resources:
+        reservations:
+          cpus: "0.10"
+          memory: 128M
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  # ============================================================================
+  # 4. CI/CD PLATFORM (LAYER 4)
+  # ============================================================================
+  gitea:
+    # >= 1.23 is required for GITEA_RUNNER_REGISTRATION_TOKEN (automatic runner registration).
+    image: ${GITEA_IMAGE:-gitea/gitea:1.24}
+    container_name: gitea
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      USER_UID: 1000
+      USER_GID: 1000
+      GITEA__database__DB_TYPE: postgres
+      GITEA__database__HOST: postgres:5432
+      GITEA__database__NAME: ${GITEA_DB_NAME:-gitea_db}
+      GITEA__database__USER: ${GITEA_DB_USER:-gitea_user}
+      GITEA__database__PASSWD: ${GITEA_DB_PASSWORD:?GITEA_DB_PASSWORD must be set in .env}
+      GITEA__database__SSL_MODE: disable
+      GITEA__server__ROOT_URL: ${GITEA_ROOT_URL:-http://localhost:3000/}
+      GITEA__server__HTTP_PORT: 3000
+      GITEA__server__SSH_PORT: 2222
+      GITEA__server__SSH_LISTEN_PORT: 22
+      GITEA__server__DOMAIN: localhost
+      GITEA__server__OFFLINE_MODE: "false"
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__service__REQUIRE_SIGNIN_VIEW: "false"
+      GITEA__actions__ENABLED: "true"
+      GITEA__repository__DEFAULT_BRANCH: main
+      GITEA__repository__ENABLE_REPO_UNIT_ACTIONS: "true"
+      GITEA__repository__DEFAULT_REPO_UNITS: repo.code,repo.releases,repo.issues,repo.pulls,repo.actions
+      # Global runner registration token (also given to act_runner below).
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${GITEA_RUNNER_REGISTRATION_TOKEN:?GITEA_RUNNER_REGISTRATION_TOKEN must be set in .env (min. 32 chars)}
+    ports:
+      - "3003:3000"
+      - "2222:22"
+    volumes:
+      - campusflow_gitea_data:/data
+    networks:
+      - gitops-network
+      - database-network
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s -m 4 http://localhost:3000/api/healthz > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  # Creates the Gitea admin account, organisation and repository described in README.
+  gitea-init:
+    image: ${GITEA_IMAGE:-gitea/gitea:1.24}
+    container_name: gitea-init
+    restart: "no"
+    logging: *default-logging
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - tr -d '\r' < /opt/campusflow/gitea-init-container.sh > /tmp/gitea-init.sh && exec sh /tmp/gitea-init.sh
+    environment:
+      GITEA_URL: http://gitea:3000
+      # "admin" is a reserved name in Gitea (it is the /admin URL), so the closest valid
+      # name is used. Password: same as every other CampusFlow login (GITEA_ADMIN_PASSWORD).
+      GITEA_ADMIN_USER: ${GITEA_ADMIN_USER:-administrator}
+      GITEA_ADMIN_PASSWORD: ${GITEA_ADMIN_PASSWORD:?GITEA_ADMIN_PASSWORD must be set in .env}
+      GITEA_ADMIN_EMAIL: ${GITEA_ADMIN_EMAIL:-administrator@campusflow.local}
+      GITEA_ORG: ${GITEA_ORG:-campusflow}
+      GITEA_REPO_NAME: ${GITEA_REPO_NAME:-campusflow-pipeline}
+      GITEA_DEFAULT_BRANCH: ${GITEA_DEFAULT_BRANCH:-main}
+    volumes:
+      - campusflow_gitea_data:/data
+      - ./4. CI-CD & Deployment/gitea/gitea-init-container.sh:/opt/campusflow/gitea-init-container.sh:ro
+    networks:
+      - gitops-network
+      - database-network
+    depends_on:
+      gitea:
+        condition: service_healthy
+
+  act_runner:
+    image: gitea/act_runner:0.2.11
+    container_name: act_runner
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      gitea:
+        condition: service_healthy
+    environment:
+      GITEA_INSTANCE_URL: http://gitea:3000
+      # Registers automatically on first start (the old stack had no token -> crash loop).
+      GITEA_RUNNER_REGISTRATION_TOKEN: ${GITEA_RUNNER_REGISTRATION_TOKEN:?GITEA_RUNNER_REGISTRATION_TOKEN must be set in .env (min. 32 chars)}
+      GITEA_RUNNER_NAME: campusflow-local-runner
+      GITEA_RUNNER_LABELS: ubuntu-latest:docker://catthehacker/ubuntu:act-latest,python-3.11:docker://python:3.11-slim
+      CONFIG_FILE: /config/config.yaml
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - campusflow_act_runner_data:/data
+      - ./4. CI-CD & Deployment/runner/config.yaml:/config/config.yaml:ro
+    networks:
+      - gitops-network
+      - airflow-network
+
+# ==============================================================================
+# NETWORKS & VOLUMES (FULLY INTERNAL TO DPW-P14-CAMPUSFLOW)
+# ==============================================================================
+networks:
+  source-network:
+    name: source-network
+    driver: bridge
+  stream-network:
+    name: stream-network
+    driver: bridge
+  storage-network:
+    name: storage-network
+    driver: bridge
+  compute-network:
+    name: compute-network
+    driver: bridge
+  database-network:
+    name: database-network
+    driver: bridge
+  airflow-network:
+    name: airflow-network
+    driver: bridge
+  gitops-network:
+    name: gitops-network
+    driver: bridge
+
+volumes:
+  campusflow_postgres_data:
+    name: campusflow_postgres_data
+  campusflow_minio_data:
+    name: campusflow_minio_data
+  campusflow_kafka_data:
+    name: campusflow_kafka_data
+  campusflow_gitea_data:
+    name: campusflow_gitea_data
+  campusflow_act_runner_data:
+    name: campusflow_act_runner_data
+  campusflow_airflow_logs:
+    name: campusflow_airflow_logs
+  campusflow_spark_ivy:
+    name: campusflow_spark_ivy

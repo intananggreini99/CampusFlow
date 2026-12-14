@@ -123,7 +123,7 @@ def _query_postgres_counts(
     password = env_map.get("WAREHOUSE_DB_PASSWORD", "warehouse_secret123")
     conn = psycopg2.connect(
         host=POSTGRES_HOST,
-        port=POSTGRES_PORT,
+        port=int(env_map.get("WAREHOUSE_DB_PORT", env_map.get("POSTGRES_PORT", "5432"))),
         dbname=db_name,
         user=user,
         password=password,
