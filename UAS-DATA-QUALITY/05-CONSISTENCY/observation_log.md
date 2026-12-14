@@ -94,12 +94,14 @@
 ---
 
 ## 7. Bagian M3 (R01–R04)
-*(Diisi M3: ulangi bagian 1 dan 3 untuk R01–R04, lalu perbarui ringkasan gabungan di bawah.)*
+*(R01–R04 dijalankan M3. Angka di bawah dibaca dari `member_M3/results/GRP-01/experiment_summary.csv`; detail per run ada di `member_M3/results/GRP-01/SCN-E3-CONS/run_01..04/`.)*
 
 | Run | Operator | Valid | Quarantined | Quarantine rate | Precision | Recall | F1 |
 |---|---|---|---|---|---|---|---|
-| 1 | M3 | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` |
-| 2 | M3 | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` |
-| 3 | M3 | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` |
-| 4 | M3 | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` | `<ISI>` |
+| 1 | M3 | 500 | 0 | 0,0% | N/A | 0,0 | N/A |
+| 2 | M3 | 500 | 0 | 0,0% | N/A | 0,0 | N/A |
+| 3 | M3 | 500 | 0 | 0,0% | N/A | 0,0 | N/A |
+| 4 | M3 | 500 | 0 | 0,0% | N/A | 0,0 | N/A |
 | 5 | M4 | 500 | 0 | 0,0% | N/A | 0,0 | N/A |
+
+**Ringkasan gabungan E3 (5 run):** quarantine rate 0,0% pada semua run, recall 0,0, FN 75 per run, accuracy 0,85, branch `VALID`. Jadi 375 fault consistency (5 × 75) lolos tanpa karantina.
