@@ -1,7 +1,7 @@
 {
   "group_id": "GRP-01",
   "dataset_id": "DS-GRP-01",
-  "dataset_path": "/home/farhan/Downloads/DPW-UAS-P14/DPW-Pertemuan-14/UAS-DATA-QUALITY/01-ENVIRONMENT/generated/GRP-01/GRP-01_DS-GRP-01.csv",
+  "dataset_path": "UAS-DATA-QUALITY/01-ENVIRONMENT/generated/GRP-01/GRP-01_DS-GRP-01.csv",
   "dataset_canonical_sha256_before": "a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc",
   "dataset_canonical_sha256_after": "a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc",
   "dataset_immutability_verified": true,
@@ -38,7 +38,7 @@
       "batch_id": "FS-BATCH-GRP-01-SCN-E2-COMP-R01",
       "status": "COMPLETED",
       "branch_decision": "INVALID",
-      "dag_run_id": "fs_GRP-01_SCN-E2-COMP_r01_20261213T204208",
+      "dag_run_id": "fs_GRP-01_SCN-E2-COMP_r01_20261214T082804",
       "run_dir": "/home/farhan/Downloads/DPW-UAS-P14/DPW-Pertemuan-14/member_M2/results_fullstack/GRP-01/SCN-E2-COMP/run_01"
     }
   ],

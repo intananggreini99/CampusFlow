@@ -47,10 +47,10 @@
     "max_staleness_seconds": 86400,
     "batch_reference_time": "2026-11-22T20:00:00Z"
   },
-  "execution_started_at": "2026-12-13T20:42:08Z",
-  "execution_completed_at": "2026-12-13T20:42:20Z",
+  "execution_started_at": "2026-12-14T08:28:03Z",
+  "execution_completed_at": "2026-12-14T08:28:20Z",
   "output_locations": {
-    "input_dataset": "/home/farhan/Downloads/DPW-UAS-P14/DPW-Pertemuan-14/UAS-DATA-QUALITY/01-ENVIRONMENT/generated/GRP-01/GRP-01_DS-GRP-01.csv",
+    "input_dataset": "UAS-DATA-QUALITY/01-ENVIRONMENT/generated/GRP-01/GRP-01_DS-GRP-01.csv",
     "ground_truth_manifest": "/home/farhan/Downloads/DPW-UAS-P14/DPW-Pertemuan-14/member_M2/results_fullstack/GRP-01/SCN-E2-COMP/run_01/ground_truth_manifest.json",
     "injected_dataset": "/home/farhan/Downloads/DPW-UAS-P14/DPW-Pertemuan-14/member_M2/results_fullstack/GRP-01/SCN-E2-COMP/run_01/injected_dataset.json",
     "valid_output": "/home/farhan/Downloads/DPW-UAS-P14/DPW-Pertemuan-14/member_M2/results_fullstack/GRP-01/SCN-E2-COMP/run_01/valid_output.json",
@@ -63,8 +63,8 @@
   "valid_records": 425,
   "invalid_records": 54,
   "quarantine_rate_percent": 11.2735,
-  "processing_duration_seconds": 10.206,
-  "per_record_latency_ms": 21.306889,
+  "processing_duration_seconds": 14.278,
+  "per_record_latency_ms": 29.807933,
   "event_timestamps": {
     "min_event_ts": "2026-11-22T07:00:19Z",
     "max_event_ts": "2026-11-22T19:59:27Z"
@@ -106,7 +106,7 @@
     "external_pipeline_logs": {
       "execution_mode": "fullstack",
       "live_fullstack_executed": true,
-      "airflow_dag_run_id": "fs_GRP-01_SCN-E2-COMP_r01_20261213T204208",
+      "airflow_dag_run_id": "fs_GRP-01_SCN-E2-COMP_r01_20261214T082804",
       "airflow_state": "success",
       "generation_seed": 202601,
       "reference_time": "2026-11-22T20:00:00Z"
@@ -231,14 +231,14 @@
   "environment_identity": {
     "group_id": "GRP-01",
     "member_id": "M2",
-    "machine_id": "PC-M2",
-    "execution_id": "EXEC-GRP-01-FS-SCN-E2-COMP-R01-M2-fs_GRP-01_SCN-E2-COMP_r01_20261213T204208",
+    "machine_id": "HOST-e57b766acb",
+    "execution_id": "EXEC-GRP-01-FS-SCN-E2-COMP-R01-M2-fs_GRP-01_SCN-E2-COMP_r01_20261214T082804",
     "execution_mode": "fullstack",
     "scenario_id": "SCN-E2-COMP",
     "repetition": 1,
     "dataset_checksum": "a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc",
     "experiment_matrix_checksum": "cf06ec774f41582a7cc9f186455bd1dd7b91741fc2bcf469f2a59f803a0f0f69",
-    "execution_timestamp": "2026-12-13T20:42:08Z",
+    "execution_timestamp": "2026-12-14T08:28:03Z",
     "pipeline_version": "campusflow-uas-v1.1.0-multi-env",
     "execution_status": "COMPLETED"
   }
