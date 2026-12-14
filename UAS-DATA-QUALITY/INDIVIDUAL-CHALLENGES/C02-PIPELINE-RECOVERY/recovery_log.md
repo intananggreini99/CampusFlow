@@ -22,6 +22,8 @@ docker compose exec -T postgres psql -U warehouse_user -d warehouse_db -t -A -c 
 ## 2. Expected vs Actual Result
 | Pemeriksaan | Expected | Actual |
 |---|---|---|
+| `VERIFY-HEALTH.ps1` (29 cek) | semua `[PASS]`, `STATUS: READY` | 29/29 cek `[PASS]`, `STATUS: READY (3 detik)` |
+| Baseline `warehouse_db` (dari `VERIFY-HEALTH`) | 238 baris | `[PASS] Baseline warehouse_db 238 baris (baseline resmi UAS)` |
 | Preflight `-CheckDocker` | READY, 13 container | `[OK] Klasifikasi mesin: READY`, `[INFO] Docker CampusFlow containers aktif: 13` |
 | Airflow API | sehat | `[PASS] Airflow API healthcheck OK.` |
 | dbt runtime di `airflow-scheduler` | tersedia | `[PASS] Toolchain dbt tersedia` |
@@ -53,3 +55,4 @@ Status akhir `group_execution_summary.json` (hasil `--resume`): `planned_runs = 
 - **Run target:** `INDIVIDUAL-CHALLENGES/C02-PIPELINE-RECOVERY/work/GRP-01/SCN-E0-BASE/run_04/run_manifest.json`
 - **Checksum Dataset:** `a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc`
 - **Verifikasi warehouse:** hasil `SELECT COUNT(*)` = `238`
+- **Bukti `VERIFY-HEALTH`:** `29/29` cek `[PASS]`, `STATUS: READY (3 detik)`, lalu `[PASS] Airflow DAG terdaftar campusflow_canteen_e2e_dag` dan `[PASS] Baseline warehouse_db 238 baris (baseline resmi UAS)`. Total baris `[PASS]` pada log = `31` (29 cek + 2 baris tambahan).
