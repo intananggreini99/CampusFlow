@@ -1,0 +1,53 @@
+{
+  "group_id": "GRP-01",
+  "consolidated_at_utc": "2026-12-15T03:03:51Z",
+  "dataset_id": "DS-GRP-01",
+  "dataset_checksum": "a226166e40541375527253aafc3811c03259f3350c8d133c5a01a2f7e863f7dc",
+  "experiment_matrix_checksum": "cf06ec774f41582a7cc9f186455bd1dd7b91741fc2bcf469f2a59f803a0f0f69",
+  "validation_runs_count": 25,
+  "fullstack_runs_count": 5,
+  "total_runs_count": 30,
+  "modes_strictly_separated_in_statistics": true,
+  "operators": [
+    {
+      "member_id": "M1",
+      "machine_ids": [
+        "PC-M1"
+      ],
+      "validation_runs": 7,
+      "fullstack_runs": 2
+    },
+    {
+      "member_id": "M2",
+      "machine_ids": [
+        "PC-M2"
+      ],
+      "validation_runs": 6,
+      "fullstack_runs": 1
+    },
+    {
+      "member_id": "M3",
+      "machine_ids": [
+        "PC-M3"
+      ],
+      "validation_runs": 6,
+      "fullstack_runs": 1
+    },
+    {
+      "member_id": "M4",
+      "machine_ids": [
+        "HOST-6929f6092f"
+      ],
+      "validation_runs": 6,
+      "fullstack_runs": 1
+    }
+  ],
+  "validation_output_dir": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\merged\\results\\GRP-01",
+  "fullstack_output_dir": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\merged\\results_fullstack\\GRP-01",
+  "artifact_checksums": {
+    "validation_experiment_results_json": "080fdf941ae25994c81cac8e035dba2964c994ef6a0c548afd114a1c2965ed21",
+    "validation_experiment_summary_csv": "a6968a150ddf9ef84b91a5a7f0823768390c36412171ec286409b2352a7a2743",
+    "fullstack_experiment_results_json": "11a7bc37902adf88c40999b63bc6cc3a454ae1b5fc96b1314944d92da700dd74",
+    "fullstack_run_summary_csv": "c2eb60b30e0853326636968154d92862cba78237e5ee869d271ee201ad5f57e7"
+  }
+}

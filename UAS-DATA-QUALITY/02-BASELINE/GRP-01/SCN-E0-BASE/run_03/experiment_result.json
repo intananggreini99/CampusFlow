@@ -55,8 +55,8 @@
     "injected_dataset": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\member_M1\\results\\GRP-01\\SCN-E0-BASE\\run_03\\injected_dataset.json",
     "valid_output": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\member_M1\\results\\GRP-01\\SCN-E0-BASE\\run_03\\valid_output.json",
     "quarantine_output": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\member_M1\\results\\GRP-01\\SCN-E0-BASE\\run_03\\quarantine_output.json",
-    "result_json": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\member_M1\\results\\GRP-01\\SCN-E0-BASE\\run_03\\experiment_result.json",
-    "summary_csv": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\member_M1\\results\\GRP-01\\experiment_summary.csv"
+    "result_json": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\merged\\results\\GRP-01\\SCN-E0-BASE\\run_03\\experiment_result.json",
+    "summary_csv": "D:\\DataPreprocessingWorkflow\\Praktikum\\UAS\\DPW-Pertemuan-14-main\\merged\\results\\GRP-01\\experiment_summary.csv"
   },
   "input_records": 500,
   "valid_records": 500,

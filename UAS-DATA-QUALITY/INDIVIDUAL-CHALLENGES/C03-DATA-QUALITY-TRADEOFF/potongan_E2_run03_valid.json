@@ -1,0 +1,53 @@
+[
+    {
+        "transaction_id":  "TXN-20261122-YZK54",
+        "timestamp":  "2026-11-22T10:59:16Z",
+        "student_id":  "STD-2024-012",
+        "student_name":  "Intan Nuraini",
+        "campus_major":  "Teknik Telekomunikasi",
+        "canteen_stall_id":  "STALL-01",
+        "canteen_stall_name":  "Kantin Barokah",
+        "item_name":  "Nasi Rames Barokah",
+        "item_category":  "FOOD",
+        "quantity":  5,
+        "unit_price":  15000.0,
+        "total_amount":  75000.0,
+        "payment_method":  "KTM_PAY",
+        "payment_status":  "SUCCESS",
+        "source_channel":  "CSV_BATCH"
+    },
+    {
+        "transaction_id":  "TXN-20261122-RQ2QH",
+        "timestamp":  "2026-11-22T11:33:34Z",
+        "student_id":  "STD-2024-017",
+        "student_name":  "Yoga Pratama",
+        "campus_major":  "Teknik Telekomunikasi",
+        "canteen_stall_id":  "STALL-01",
+        "canteen_stall_name":  "Kantin Barokah",
+        "item_name":  "Tempe Mendoan",
+        "item_category":  "SNACK",
+        "quantity":  1,
+        "unit_price":  5000.0,
+        "total_amount":  5000.0,
+        "payment_method":  "QRIS",
+        "payment_status":  "SUCCESS",
+        "source_channel":  "CSV_BATCH"
+    },
+    {
+        "transaction_id":  "TXN-20261122-D338Y",
+        "timestamp":  "2026-11-22T14:04:06Z",
+        "student_id":  "STD-2024-016",
+        "student_name":  "Maya Anggraini",
+        "campus_major":  "Teknik Elektro",
+        "canteen_stall_id":  "STALL-05",
+        "canteen_stall_name":  "Dapur Mbak Sri",
+        "item_name":  "Jus Alpukat",
+        "item_category":  "BEVERAGE",
+        "quantity":  1,
+        "unit_price":  10000.0,
+        "total_amount":  10000.0,
+        "payment_method":  "CASH",
+        "payment_status":  "SUCCESS",
+        "source_channel":  "CSV_BATCH"
+    }
+]

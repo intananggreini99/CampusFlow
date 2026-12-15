@@ -1,0 +1,84 @@
+[
+    {
+        "record":  {
+                       "transaction_id":  "TXN-20261122-GOL9D",
+                       "timestamp":  "2026-11-22T10:39:20Z",
+                       "student_id":  "STD-2024-003",
+                       "campus_major":  "Teknik Informatika",
+                       "canteen_stall_id":  "STALL-02",
+                       "canteen_stall_name":  "Warung Soto Lamongan",
+                       "item_name":  "Soto Daging Sapi",
+                       "item_category":  "FOOD",
+                       "quantity":  1,
+                       "unit_price":  22000.0,
+                       "total_amount":  22000.0,
+                       "payment_method":  "BANK_TRANSFER",
+                       "payment_status":  "SUCCESS",
+                       "source_channel":  "CSV_BATCH"
+                   },
+        "error_reasons":  [
+                              {
+                                  "field":  "student_name",
+                                  "message":  "Field required",
+                                  "type":  "missing"
+                              }
+                          ],
+        "rejected_at":  "2026-12-14T03:43:09Z",
+        "source_record":  11
+    },
+    {
+        "record":  {
+                       "transaction_id":  "TXN-20261122-1OIYQ",
+                       "timestamp":  "2026-11-22T13:06:55Z",
+                       "student_id":  null,
+                       "student_name":  "Alifia Zahra",
+                       "campus_major":  "Teknik Informatika",
+                       "canteen_stall_id":  "STALL-04",
+                       "canteen_stall_name":  "Kedai Kopi Mahasiswa",
+                       "item_name":  "Kentang Goreng",
+                       "item_category":  "SNACK",
+                       "quantity":  1,
+                       "unit_price":  10000.0,
+                       "total_amount":  10000.0,
+                       "payment_method":  "KTM_PAY",
+                       "payment_status":  "SUCCESS",
+                       "source_channel":  "CSV_BATCH"
+                   },
+        "error_reasons":  [
+                              {
+                                  "field":  "student_id",
+                                  "message":  "Input should be a valid string",
+                                  "type":  "string_type"
+                              }
+                          ],
+        "rejected_at":  "2026-12-14T03:43:09Z",
+        "source_record":  20
+    },
+    {
+        "record":  {
+                       "transaction_id":  "TXN-20261122-6GSJD",
+                       "timestamp":  "2026-11-22T07:45:18Z",
+                       "student_name":  "Dimas Saputra",
+                       "campus_major":  "Teknik Informatika",
+                       "canteen_stall_id":  "STALL-03",
+                       "canteen_stall_name":  "Ayam Geprek Kampus",
+                       "item_name":  "Es Lemon Tea",
+                       "item_category":  "BEVERAGE",
+                       "quantity":  3,
+                       "unit_price":  6000.0,
+                       "total_amount":  18000.0,
+                       "payment_method":  "QRIS",
+                       "payment_status":  "SUCCESS",
+                       "source_channel":  "CSV_BATCH"
+                   },
+        "error_reasons":  [
+                              {
+                                  "field":  "student_id",
+                                  "message":  "Field required",
+                                  "type":  "missing"
+                              }
+                          ],
+        "rejected_at":  "2026-12-14T03:43:09Z",
+        "source_record":  22
+    }
+]

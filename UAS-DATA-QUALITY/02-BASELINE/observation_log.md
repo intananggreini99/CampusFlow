@@ -67,10 +67,10 @@ Hasil kelima run identik. Pada profil `CLEAN_BASELINE` tidak ada fault yang disu
 - **Jumlah Record Masuk / Valid / Quarantined:** `500 / 500 / 0` (`[FULLSTACK DONE] ... valid=500 quar=0`)
 - **Quarantine Rate (%):** `0,0`
 - **Metrik Deteksi:** `TP=0, FP=0, TN=500, FN=0` (semua record bersih lolos ke valid_output)
-- **Branch / Pipeline Status:** `<ISI: branch_decision / pipeline_status dari fullstack_run_summary.csv>` (yang diharapkan: VALID / SUCCESS)
-- **Baris gold di warehouse_exp_db (`postgres_gold_fct_rows`):** `<ISI: kolom postgres_gold_fct_rows>`
-- **Uji dbt (`dbt_test_pass` / `dbt_test_fail`):** `<ISI: kolom dbt_test_pass / dbt_test_fail>`
-- **production_warehouse_db_rows:** `<ISI: kolom production_warehouse_db_rows>` (yang diharapkan: 238)
+- **Branch / Pipeline Status:** `VALID / SUCCESS` (sesuai yang diharapkan: VALID / SUCCESS)
+- **Baris gold di warehouse_exp_db (`postgres_gold_fct_rows`):** `462` (sama dengan `postgres_staging_batch_rows` = 462)
+- **Uji dbt (`dbt_test_pass` / `dbt_test_fail`):** `57 / 0` (seluruh 57 uji dbt lulus)
+- **production_warehouse_db_rows:** `238` (sesuai yang diharapkan: 238; `warehouse_db` produksi tidak tersentuh)
 - **Hasil akhir slice Full-Stack M1:** `[COMPLETED] Group=GRP-01 Completed=2/2 Failed=0 DatasetImmutable=True`
 
 ---
